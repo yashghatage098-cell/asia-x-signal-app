@@ -127,7 +127,7 @@ export default function App() {
             ref={webviewRef}
             source={{ uri: "https://olymptrade.com/platform" }}
             javaScriptEnabled={true}
-            domStorageEnabled={true}
+            domStorageEnabled={true} nestedScrollEnabled={true}
             injectedJavaScriptBeforeContentLoaded={wsHook}
             onMessage={(event) => {
               const val = parseFloat(event.nativeEvent.data);
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   indVal: { fontSize: 15, fontWeight: "bold", marginTop: 4 },
   chartToggleBtn: { backgroundColor: "#1e293b", paddingVertical: 12, borderRadius: 10, width: "100%", alignItems: "center", marginBottom: 12, borderWidth: 1, borderColor: "#334155" },
   chartToggleText: { color: "#38bdf8", fontSize: 13, fontWeight: "bold" },
-  webviewVisible: { width: "100%", height: 340, marginBottom: 14, borderRadius: 12, overflow: "hidden" },
+  webviewVisible: { width: "100%", height: 480, marginBottom: 14, borderRadius: 12, overflow: "hidden" },
   webviewHidden: { width: 1, height: 1, opacity: 0 },
   logBox: { width: "100%", backgroundColor: "#111827", padding: 14, borderRadius: 12, borderWidth: 1, borderColor: "#1f2937" },
   logHeader: { color: "#9ca3af", fontSize: 12, fontWeight: "bold", marginBottom: 8 },
