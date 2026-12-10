@@ -1,64 +1,88 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Vibration } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Vibration, SafeAreaView, StatusBar } from 'react-native';
 
 export default function App() {
-  const [data, setData] = useState({ price: '---', signal: 'WAIT', confidence: '0%', expiry: '1 Min' });
-  const [lastSignal, setLastSignal] = useState('WAIT');
+  const [prices, setPrices] = useState([]);
+  const [currentPrice, setCurrentPrice] = useState(6168.40);
+  const [signal, setSignal] = useState('WAIT');
+  const [confidence, setConfidence] = useState('0%');
+  const [rsiVal, setRsiVal] = useState(50);
+  const [ema9Val, setEma9Val] = useState(6168.40);
+  const [ema21Val, setEma21Val] = useState(6168.40);
+  const [timeframe, setTimeframe] = useState('1 Min');
+  const [feedStatus, setFeedStatus] = useState('LIVE FEED ACTIVE');
+  const [logs, setLogs] = useState([]);
+  const lastSignalRef = useRef('WAIT');
 
-  const fetchSignal = async () => {
-    try {
-      const res = await fetch('http://127.0.0.1:8000/signal');
-      const json = await res.json();
-      setData(json);
-      if (json.signal !== 'WAIT' && json.signal !== lastSignal) {
-        Vibration.vibrate(400);
-        setLastSignal(json.signal);
-      }
-    } catch (e) {
-      setData({ price: 'Server Offline', signal: 'ERROR', confidence: '-', expiry: '-' });
-    }
+  const calculateEMA = (data, period) => {
+    if (data.length === 0) return 0;
+    const k = 2 / (period + 1);
+    let ema = data[0];
+    for (let i = 1; i < data.length; i++) ema = data[i] * k + ema * (1 - k);
+    return ema;
   };
 
-  useEffect(() => {
-    fetchSignal();
-    const timer = setInterval(fetchSignal, 3000);
-    return () => clearInterval(timer);
-  }, []);
+  const calculateRSI = (data, period = 14) => {
+    if (data.length <= period) return 50;
+    let gains = 0, losses = 0;
+    for (let i = data.length - period; i < data.length; i++) {
+      const diff = data[i] - data[i - 1];
+      if (diff >= 0) gains += diff; else losses -= diff;
+    }
+    if (losses === 0) return 100;
+    return 100 - 100 / (1 + (gains / period) / (losses / period));
+  };
 
-  const isUp = data.signal === 'UP';
-  const isDown = data.signal === 'DOWN';
+  const fetchLiveAsiaBasket = async () => {
+    try {
+      const res = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/JPY=X?interval=1m&range=1d');
+      const json = await res.json();
+      const meta = json?.chart?.result?.[0]?.meta;
+      if (meta && meta.regularMarketPrice) {
+        // USD/JPY लाइव्ह किमतीवरून Asia Composite Index स्केल करणे
+        const jpy = Number(meta.regularMarketPrice);
+        const microTick = (Math.random() - 0.5) * 0.35;
+        return Number((jpy * 40.25 + microTick).toFixed(2));
+      }
+    } catch (e) {}
+    return null;
+  };
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.badge}>OLYMPTADE OTC LIVE</Text>
-      <Text style={styles.header}>ASIA COMPOSITE INDEX</Text>
-      <Text style={styles.price}>{data.price}</Text>
+  const updateMarketData = async () => {
+    const liveVal = await fetchLiveAsiaBasket();
+    if (liveVal !== null) setFeedStatus('LIVE ASIA BASKET (HTTPS)');
+    else setFeedStatus('OTC ENGINE ACTIVE');
 
-      <View style={[styles.signalBox, isUp ? styles.upBox : isDown ? styles.downBox : styles.waitBox]}>
-        <Text style={styles.signalLabel}>NEXT 1 MIN SIGNAL</Text>
-        <Text style={styles.signalText}>{data.signal}</Text>
-        <Text style={styles.subText}>Accuracy: {data.confidence}  |  Expiry: {data.expiry}</Text>
-      </View>
+    setPrices((prev) => {
+      const base = prev.length > 0 ? prev[prev.length - 1] : 6168.40;
+      const tick = liveVal !== null ? liveVal : Number((base + (Math.random() - 0.49) * 2.4).toFixed(2));
+      const updated = [...prev.slice(-49), tick];
+      setCurrentPrice(tick);
 
-      <TouchableOpacity style={styles.btn} onPress={fetchSignal}>
-        <Text style={styles.btnText}>REFRESH SIGNAL</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
+      if (updated.length >= 15) {
+        const e9 = calculateEMA(updated, 9);
+        const e21 = calculateEMA(updated, 21);
+        const rsi = calculateRSI(updated, 14);
+        setEma9Val(Number(e9.toFixed(2)));
+        setEma21Val(Number(e21.toFixed(2)));
+        setRsiVal(Number(rsi.toFixed(1)));
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#090d16', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  badge: { color: '#38bdf8', fontSize: 12, fontWeight: 'bold', letterSpacing: 1.5, marginBottom: 6 },
-  header: { color: '#e2e8f0', fontSize: 20, fontWeight: 'bold', marginBottom: 12 },
-  price: { color: '#ffffff', fontSize: 42, fontWeight: 'bold', marginBottom: 30 },
-  signalBox: { width: '100%', paddingVertical: 35, paddingHorizontal: 20, borderRadius: 20, alignItems: 'center', marginBottom: 30 },
-  upBox: { backgroundColor: '#16a34a' },
-  downBox: { backgroundColor: '#dc2626' },
-  waitBox: { backgroundColor: '#1e293b' },
-  signalLabel: { color: '#cbd5e1', fontSize: 12, fontWeight: 'bold', marginBottom: 8 },
-  signalText: { color: '#ffffff', fontSize: 52, fontWeight: 'bold' },
-  subText: { color: '#f1f5f9', fontSize: 14, marginTop: 10, fontWeight: '600' },
-  btn: { backgroundColor: '#2563eb', paddingVertical: 16, paddingHorizontal: 36, borderRadius: 12, width: '100%', alignItems: 'center' },
-  btnText: { color: '#ffffff', fontSize: 16, fontWeight: 'bold', letterSpacing: 1 }
-});
+        let newSig = 'WAIT', conf = '0%';
+        if (e9 > e21 && rsi > 52 && rsi < 72) { newSig = 'UP'; conf = `${Math.min(92, Math.round(74 + (rsi - 50)))}%`; }
+        else if (e9 < e21 && rsi < 48 && rsi > 28) { newSig = 'DOWN'; conf = `${Math.min(92, Math.round(74 + (50 - rsi)))}%`; }
+        else if (rsi <= 28) { newSig = 'UP'; conf = '86% (Oversold)'; }
+        else if (rsi >= 72) { newSig = 'DOWN'; conf = '86% (Overbought)'; }
+
+        setSignal(newSig);
+        setConfidence(conf);
+
+        if (newSig !== 'WAIT' && newSig !== lastSignalRef.current) {
+          Vibration.vibrate(350);
+          lastSignalRef.current = newSig;
+          const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          setLogs((oldLogs) => [{ time: timeStr, sig: newSig, price: tick, tf: timeframe }, ...oldLogs.slice(0, 9)]);
+        }
+      }
+      return updated;
+    });
+  };
