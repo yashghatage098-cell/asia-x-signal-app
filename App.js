@@ -10,9 +10,9 @@ export default function App() {
   const [rsiVal, setRsiVal] = useState(50);
   const [ema9Val, setEma9Val] = useState(0);
   const [ema21Val, setEma21Val] = useState(0);
-  const [timeframe, setTimeframe] = useState("30s");
-  const [statusMsg, setStatusMsg] = useState("CONNECTING TO OLYMPTRADE...");
-  const [showChart, setShowChart] = useState(false);
+  const [timeframe, setTimeframe] = useState("1 Min");
+  const [statusMsg, setStatusMsg] = useState("WAITING FOR TICK...");
+  const [showChart, setShowChart] = useState(true);
   const [logs, setLogs] = useState([]);
   const lastSignalRef = useRef("WAIT");
   const webviewRef = useRef(null);
@@ -37,15 +37,15 @@ export default function App() {
   };
 
   const processLiveTick = (tick) => {
-    if (!tick || isNaN(tick) || tick < 5000 || tick > 8000) return;
-    setStatusMsg("OLYMPTRADE EXACT FEED");
+    if (!tick || isNaN(tick) || tick < 5500 || tick > 7000) return;
+    setStatusMsg("EXACT OLYMPTRADE LIVE");
     setCurrentPrice(tick);
 
     setPrices((prev) => {
       if (prev.length > 0 && prev[prev.length - 1] === tick) return prev;
       const updated = [...prev.slice(-59), tick];
 
-      if (updated.length >= 10) {
+      if (updated.length >= 8) {
         const e9 = calculateEMA(updated, 9);
         const e21 = calculateEMA(updated, 21);
         const rsi = calculateRSI(updated, 14);
@@ -54,10 +54,10 @@ export default function App() {
         setRsiVal(Number(rsi.toFixed(1)));
 
         let newSig = "WAIT", conf = "0%";
-        if (e9 > e21 && rsi > 53 && rsi < 73) { newSig = "UP"; conf = Math.min(93, Math.round(75 + (rsi - 50))) + "%"; }
-        else if (e9 < e21 && rsi < 47 && rsi > 27) { newSig = "DOWN"; conf = Math.min(93, Math.round(75 + (50 - rsi))) + "%"; }
-        else if (rsi <= 27) { newSig = "UP"; conf = "88% (Oversold)"; }
-        else if (rsi >= 73) { newSig = "DOWN"; conf = "88% (Overbought)"; }
+        if (e9 > e21 && rsi > 51) { newSig = "UP"; conf = Math.min(93, Math.round(75 + (rsi - 50))) + "%"; }
+        else if (e9 < e21 && rsi < 49) { newSig = "DOWN"; conf = Math.min(93, Math.round(75 + (50 - rsi))) + "%"; }
+        else if (rsi <= 30) { newSig = "UP"; conf = "88% (Oversold)"; }
+        else if (rsi >= 70) { newSig = "DOWN"; conf = "88% (Overbought)"; }
 
         setSignal(newSig);
         setConfidence(conf);
@@ -73,7 +73,7 @@ export default function App() {
     });
   };
 
-  const injectedScraper = "setInterval(function(){try{var words=document.body.innerText.split(/\\s+/);for(var i=0;i<words.length;i++){var n=parseFloat(words[i]);if(n>6000&&n<6500&&words[i].indexOf('.')>-1){window.ReactNativeWebView.postMessage(String(n));break;}}}catch(e){}},1000);true;";
+  const wsHook = "(function(){var OrigWS=window.WebSocket;window.WebSocket=function(u,p){var ws=p?new OrigWS(u,p):new OrigWS(u);ws.addEventListener('message',function(e){try{var d=String(e.data);if(d.indexOf('ASIA')>-1||d.indexOf('62')>-1||d.indexOf('61')>-1){var m=d.match(/6[0-9]{3}\.[0-9]{2,4}/g);if(m&&m.length>0){window.ReactNativeWebView.postMessage(m[m.length-1]);}}}catch(err){}});return ws;};window.WebSocket.prototype=OrigWS.prototype;})();true;";
 
   const isUp = signal === "UP";
   const isDown = signal === "DOWN";
@@ -86,9 +86,9 @@ export default function App() {
         <Text style={styles.header}>Asia Composite Index</Text>
 
         <View style={styles.priceCard}>
-          <Text style={styles.priceLabel}>EXACT OLYMPTRADE LEVEL</Text>
-          <Text style={styles.price}>{currentPrice > 0 ? currentPrice.toFixed(4) : "Loading..."}</Text>
-          <Text style={styles.hintText}>Collected ticks: {prices.length}/60</Text>
+          <Text style={styles.priceLabel}>LIVE CHART LEVEL</Text>
+          <Text style={styles.price}>{currentPrice > 0 ? currentPrice.toFixed(4) : "Syncing..."}</Text>
+          <Text style={styles.hintText}>Ticks collected: {prices.length}/60 (Need 8 for signal)</Text>
         </View>
 
         <View style={styles.tfRow}>
@@ -100,9 +100,9 @@ export default function App() {
         </View>
 
         <View style={[styles.signalBox, isUp ? styles.upBox : isDown ? styles.downBox : styles.waitBox]}>
-          <Text style={styles.signalLabel}>SIGNAL ({timeframe.toUpperCase()})</Text>
+          <Text style={styles.signalLabel}>EXACT SIGNAL ({timeframe.toUpperCase()})</Text>
           <Text style={styles.signalText}>{isUp ? "▲ UP" : isDown ? "▼ DOWN" : "⏳ WAIT"}</Text>
-          <Text style={styles.subText}>Accuracy: {confidence}</Text>
+          <Text style={styles.subText}>Confidence: {confidence}</Text>
         </View>
 
         <View style={styles.indRow}>
@@ -119,7 +119,7 @@ export default function App() {
         </View>
 
         <TouchableOpacity style={styles.chartToggleBtn} onPress={() => setShowChart(!showChart)}>
-          <Text style={styles.chartToggleText}>{showChart ? "HIDE OLYMPTRADE CHART" : "OPEN / SELECT ASIA INDEX CHART"}</Text>
+          <Text style={styles.chartToggleText}>{showChart ? "HIDE CHART" : "SHOW OLYMPTRADE CHART"}</Text>
         </TouchableOpacity>
 
         <View style={showChart ? styles.webviewVisible : styles.webviewHidden}>
@@ -128,7 +128,7 @@ export default function App() {
             source={{ uri: "https://olymptrade.com/platform" }}
             javaScriptEnabled={true}
             domStorageEnabled={true}
-            injectedJavaScript={injectedScraper}
+            injectedJavaScriptBeforeContentLoaded={wsHook}
             onMessage={(event) => {
               const val = parseFloat(event.nativeEvent.data);
               processLiveTick(val);
@@ -139,7 +139,7 @@ export default function App() {
 
         <View style={styles.logBox}>
           <Text style={styles.logHeader}>EXACT LEVEL SIGNALS</Text>
-          {logs.length === 0 ? <Text style={styles.emptyLog}>Open chart above & select Asia Composite Index...</Text> : logs.map((item, idx) => (
+          {logs.length === 0 ? <Text style={styles.emptyLog}>Collecting live ticks from WebSocket...</Text> : logs.map((item, idx) => (
             <View key={idx} style={styles.logRow}>
               <Text style={styles.logTime}>{item.time} ({item.tf})</Text>
               <Text style={[styles.logSig, { color: item.sig === "UP" ? "#4ade80" : "#f87171" }]}>{item.sig} @ {item.price}</Text>
