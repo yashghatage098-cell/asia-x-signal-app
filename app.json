@@ -1,24 +1,11 @@
 {
   "expo": {
-    "name": "AsiaSignalApp",
-    "slug": "AsiaSignalApp",
+    "name": "Asia X Signal",
+    "slug": "asia-x-signal",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true
-    },
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
+      "package": "com.yash.asiaxsignal"
     }
   }
 }
